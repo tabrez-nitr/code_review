@@ -22,15 +22,31 @@ class ProjectInfo(BaseModel):
 
     root : str  # root directory of the project 
 
-    language : str | None = None # project language 
+    primary_language : str | None = None # project language 
 
-    package_manager : str | None = None # package manager 
+    detected_languages : dict[str , int] = {} # { 'python' : 10 }
 
-    python_files : int = 0
-
-    directories : list[str] = []
+    package_manager : dict | None = None # package manager 
 
     important_files : list[str] = []
-    
+
+    framework : str | None = None 
+
+    total_files : int = 0 
+
+    entry_points : dict | None = None
+    # files where the execution starts
+
+
+class PackageManager(BaseModel):
+    primary : str | None = None 
+    detected_packages : list[str] = []
+
+class EntryPointInfo(BaseModel):
+    primary : str | None 
+    detected : list[str]
+
+
+
 
     
