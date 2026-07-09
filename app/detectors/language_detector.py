@@ -14,7 +14,7 @@ class LanguageDetector:
         ".cs": "C#",
     }
 
-    def detect_language(self, root: Path) -> str | None:
+    def detect(self, root: Path) -> str | None:
 
         language_count = {} # dict to keep track of the language and there number 
         # {

@@ -24,21 +24,21 @@ class ProjectInfo(BaseModel):
 
     primary_language : str | None = None # project language 
 
-    detected_languages : dict[str , int] = {} # { 'python' : 10 }
+    # detected_languages : dict[str , int] = {} # { 'python' : 10 }
 
     package_manager : dict | None = None # package manager 
 
-    important_files : list[str] = []
+    # important_files : list[str] = []
 
     framework : str | None = None 
 
-    total_files : int = 0 
+    # total_files : int = 0 
 
     entry_points : dict | None = None
     # files where the execution starts
 
 
-class PackageManager(BaseModel):
+class PackageManagerInfo(BaseModel):
     primary : str | None = None 
     detected_packages : list[str] = []
 

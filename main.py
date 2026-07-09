@@ -2,6 +2,7 @@ from app.tools import read_file, list_files
 from app.reviewer import review_project
 import os 
 from dotenv import load_dotenv
+from fastapi import FastAPI
 
 load_dotenv()
 

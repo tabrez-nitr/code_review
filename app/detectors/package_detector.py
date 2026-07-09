@@ -1,7 +1,7 @@
 from pathlib import Path 
-from app.schemas import PackageManager 
+from app.schemas import PackageManagerInfo 
 
-class PackageMangerDetector:
+class PackageManagerDetector:
 
     # store all the packages in a dict so that we know which package it is  
     PACKAGE_FILES = {
@@ -41,7 +41,7 @@ class PackageMangerDetector:
 
         info = PackageManagerInfo(
             primary = detected_packages[0],
-            detected = dectected_packages,
+            detected_packages = detected_packages,
         )
         
         return info.model_dump()
