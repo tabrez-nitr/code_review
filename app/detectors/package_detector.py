@@ -5,7 +5,7 @@ class PackageManagerDetector:
 
     # store all the packages in a dict so that we know which package it is  
     PACKAGE_FILES = {
-        "requirements.txt": "pip",
+        "requirments.txt": "pip",
         "pyproject.toml": "poetry",
         "poetry.lock": "poetry",
         "uv.lock": "uv",

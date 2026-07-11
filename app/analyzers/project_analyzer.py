@@ -55,4 +55,4 @@ class ProjectAnalyzer:
             #Ask the entry point detector object to detect the project's entry points 
         ) 
         print("Project Metadata :" , info , end="\n")
-        return info
+        return info.model_dump_json(indent=2)

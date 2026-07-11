@@ -8,7 +8,7 @@ from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
 
 from app.prompts import SYSTEM_PROMPT
-from app.tools import read_file , list_files
+from app.tools import read_multiple_files , list_files
 
 
 model = init_chat_model(
@@ -19,7 +19,7 @@ model = init_chat_model(
 agent = create_agent(
     model = model,
     tools=[
-        read_file,
+        read_multiple_files,
         list_files
     ],
     system_prompt = SYSTEM_PROMPT

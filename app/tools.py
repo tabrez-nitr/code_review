@@ -2,6 +2,7 @@ import os
 from langchain.tools import tool 
 from pathlib import Path
 from app.schemas import FileInfo , ProjectSummary
+import json
 
 @tool
 def list_files(directory : str) -> list[FileInfo]:
@@ -43,23 +44,43 @@ def list_files(directory : str) -> list[FileInfo]:
                     is_python=file.suffix == ".py",    
                 )
             )
-    return [file.model_dump() for file in files]
+    return [file.model_dump_json(indent=2) for file in files]
    
 
     
 @tool
-def read_file(path : str) -> str: # path of the file 
+def read_multiple_files(paths : list[str]) -> dict[str , str]: # path of the file 
     """
-    Read and returns the contents of a file.
+     Read and returns the contents of multiple files at once.
+     it can read multiple and single file as well.
      """
-    file_path = Path(path)
-    if not file_path.exists():
-        return f"Error '{path}' does not exits  "
 
-    if not file_path.is_file():
-        return f"Error '{path}' is not a file"
+    # contents = {} store the contents of diffrent file 
+    contents = {}
     
-    return file_path.read_text(encoding="utf-8")
+    for path in paths: # loop through all the paths
+    
+        file_path = Path(path)
+        if not file_path.exists(): # the path doesn't exists or not availabel 
+            # return f"Error '{path}' does not exits  "
+            contents[path] = "This Path does not exits"
+            continue
+
+        if not file_path.is_file(): # if the path does exists' 
+        # return f"Error '{path}' is not a file"
+            contents[path] = "This path is not a file"
+            continue
+
+        # path can be to read or can be image so we need to add try 
+        try:
+           contents[path] = file_path.read_text(encoding="utf-8")
+        except Exception as e : 
+            contents[path] = str(e)
+        
+    
+
+    
+    return contents
 
 @tool 
 def analyze_project(directory : str ) -> dict:

@@ -3,8 +3,8 @@ from pathlib import Path
 class LanguageDetector:
 
     LANGUAGE_MAP = {
-        ".py" :"python",
-        ".js" : "javaScript",
+        ".py" :"Python",
+        ".js" : "JavaScript",
         ".ts" : "TypeScript",
         ".java": "Java",
         ".go": "Go",
