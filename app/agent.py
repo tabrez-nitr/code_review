@@ -9,6 +9,7 @@ from langchain.chat_models import init_chat_model
 
 from app.prompts import SYSTEM_PROMPT
 from app.tools import read_multiple_files , list_files
+from app.schemas import CodeReview 
 
 
 model = init_chat_model(
@@ -22,6 +23,6 @@ agent = create_agent(
         read_multiple_files,
         list_files
     ],
-    system_prompt = SYSTEM_PROMPT
-
+    system_prompt = SYSTEM_PROMPT,
+    response_format = CodeReview 
 )
