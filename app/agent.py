@@ -17,15 +17,25 @@ model = init_chat_model(
     api_key=os.getenv("GOOGLE_API_KEY")
 )
 
-sub_model = init_chat_model(
-   "google_genai:gemini-3.1-flash-lite",
-    api_key=os.getenv("GOOGLE_API_KEY")
-)
+
+
+
+sub_agent_prompt = """
+You are a code review formatter.
+
+Convert the following code review into the provided CodeReview schema.
+
+Do not invent issues.
+
+Do not modify the review.
+
+Only structure the information.
+"""
 
 sub_agent = create_agent(
-    model=sub_model,
+    model=model,
     tools=[],
-    system_prompt = "You Are An AI which returns strutured data in JSON format",
+    system_prompt = sub_agent_prompt,
     response_format = CodeReview
     
 )

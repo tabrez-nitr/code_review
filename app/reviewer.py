@@ -1,12 +1,23 @@
 from app.agent import agent , sub_agent
 from app.analyzers.project_analyzer import ProjectAnalyzer
+from app.services.github_service import GitHubService
+import json
 
 
 class Reviewer:
 
-    def review_project(self, project_path: str):
+    def review_project(self, project: str):
 
-        analyzer = ProjectAnalyzer(project_path)
+
+        # check for local and github repo 
+        if project.startswith("http"):
+            github_repo = GitHubService()
+            project_path = github_repo.clone(project)
+        else :
+            project_path = project
+        
+
+        analyzer = ProjectAnalyzer(project_path) # pass the temp directory to the analyzer 
 
         project_info = analyzer.analyze()
 
@@ -40,4 +51,9 @@ class Reviewer:
             }
         )
 
-        return sub_agent_response
+        print(sub_agent_response.keys())
+        print(type(sub_agent_response))
+        print(sub_agent_response)
+
+        return sub_agent_response["structured_response"]
+        

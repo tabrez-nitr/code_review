@@ -44,7 +44,7 @@ def list_files(directory : str) -> list[FileInfo]:
                     is_python=file.suffix == ".py",    
                 )
             )
-    return [file.model_dump for file in files]
+    return [file.model_dump() for file in files]
    
 
     
