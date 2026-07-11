@@ -17,6 +17,19 @@ model = init_chat_model(
     api_key=os.getenv("GOOGLE_API_KEY")
 )
 
+sub_model = init_chat_model(
+   "google_genai:gemini-3.1-flash-lite",
+    api_key=os.getenv("GOOGLE_API_KEY")
+)
+
+sub_agent = create_agent(
+    model=sub_model,
+    tools=[],
+    system_prompt = "You Are An AI which returns strutured data in JSON format",
+    response_format = CodeReview
+    
+)
+
 agent = create_agent(
     model = model,
     tools=[
@@ -24,5 +37,4 @@ agent = create_agent(
         list_files
     ],
     system_prompt = SYSTEM_PROMPT,
-    response_format = CodeReview 
 )

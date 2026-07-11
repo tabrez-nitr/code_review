@@ -1,4 +1,4 @@
-from app.agent import agent
+from app.agent import agent , sub_agent
 from app.analyzers.project_analyzer import ProjectAnalyzer
 
 
@@ -9,6 +9,7 @@ class Reviewer:
         analyzer = ProjectAnalyzer(project_path)
 
         project_info = analyzer.analyze()
+
 
         response = agent.invoke(
             {
@@ -26,5 +27,17 @@ class Reviewer:
                 ]
             }
         )
+        review = response["messages"][-1].text()
 
-        return response
+        sub_agent_response = sub_agent.invoke(
+            {
+                "messages" :[
+                    {
+                        "role" : "user",
+                        "content" : review
+                    }
+                ]
+            }
+        )
+
+        return sub_agent_response

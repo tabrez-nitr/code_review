@@ -28,5 +28,8 @@ def main():
 
     print("done")
 
+    print("--"*80)
+    print(response["messages"][-1])
+
 if __name__ == "__main__":
     main()
