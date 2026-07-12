@@ -1,7 +1,7 @@
 "use client";
 
 import axios from "axios";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 
 interface ReviewIssue {
   title: string;
@@ -26,34 +26,44 @@ const severityOrder: Record<string, number> = {
 
 const SEVERITY_STYLES: Record<
   string,
-  { badge: string; bar: string; dot: string }
+  { badge: string; bar: string; dot: string; label: string }
 > = {
   critical: {
-    badge: "bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/25",
-    bar: "bg-rose-500",
-    dot: "bg-rose-400",
+    badge:
+      "bg-[#ff5555]/15 text-[#ff5555] ring-1 ring-[#ff5555]/25 font-mono uppercase",
+    bar: "severity-bar-critical",
+    dot: "bg-[#ff5555]",
+    label: "CRIT",
   },
   high: {
-    badge: "bg-orange-500/15 text-orange-300 ring-1 ring-orange-500/25",
-    bar: "bg-orange-500",
-    dot: "bg-orange-400",
+    badge:
+      "bg-[#ffb86c]/15 text-[#ffb86c] ring-1 ring-[#ffb86c]/25 font-mono uppercase",
+    bar: "severity-bar-high",
+    dot: "bg-[#ffb86c]",
+    label: "HIGH",
   },
   medium: {
-    badge: "bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/25",
-    bar: "bg-amber-500",
-    dot: "bg-amber-400",
+    badge:
+      "bg-[#f1fa8c]/15 text-[#f1fa8c] ring-1 ring-[#f1fa8c]/25 font-mono uppercase",
+    bar: "severity-bar-medium",
+    dot: "bg-[#f1fa8c]",
+    label: "MED",
   },
   low: {
-    badge: "bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/25",
-    bar: "bg-sky-500",
-    dot: "bg-sky-400",
+    badge:
+      "bg-[#8be9fd]/15 text-[#8be9fd] ring-1 ring-[#8be9fd]/25 font-mono uppercase",
+    bar: "severity-bar-low",
+    dot: "bg-[#8be9fd]",
+    label: "LOW",
   },
 };
 
 const DEFAULT_SEVERITY = {
-  badge: "bg-white/5 text-[var(--text-secondary)] ring-1 ring-white/10",
+  badge:
+    "bg-white/5 text-[var(--text-secondary)] ring-1 ring-white/10 font-mono uppercase",
   bar: "bg-[var(--text-muted)]",
   dot: "bg-[var(--text-muted)]",
+  label: "???",
 };
 
 function getSeverity(severity: string) {
@@ -63,27 +73,38 @@ function getSeverity(severity: string) {
 function getScoreMeta(score: number) {
   if (score >= 8) {
     return {
-      label: "Secure",
+      label: "SECURE",
       color: "var(--success)",
-      text: "text-emerald-400",
-      chip: "bg-emerald-500/10 text-emerald-400 ring-1 ring-emerald-500/20",
+      text: "text-[#50fa7b]",
+      chip: "bg-[#50fa7b]/10 text-[#50fa7b] ring-1 ring-[#50fa7b]/20 font-mono",
     };
   }
   if (score >= 5) {
     return {
-      label: "Needs Work",
+      label: "NEEDS_WORK",
       color: "var(--warning)",
-      text: "text-amber-400",
-      chip: "bg-amber-500/10 text-amber-400 ring-1 ring-amber-500/20",
+      text: "text-[#f1fa8c]",
+      chip: "bg-[#f1fa8c]/10 text-[#f1fa8c] ring-1 ring-[#f1fa8c]/20 font-mono",
     };
   }
   return {
-    label: "At Risk",
+    label: "AT_RISK",
     color: "var(--danger)",
-    text: "text-rose-400",
-    chip: "bg-rose-500/10 text-rose-400 ring-1 ring-rose-500/20",
+    text: "text-[#ff5555]",
+    chip: "bg-[#ff5555]/10 text-[#ff5555] ring-1 ring-[#ff5555]/20 font-mono",
   };
 }
+
+// Simulated terminal log lines during loading
+const LOADING_LINES = [
+  "$ code-reviewer --analyze",
+  "→ Cloning repository...",
+  "→ Scanning file tree...",
+  "→ Running static analysis...",
+  "→ Invoking LLM review engine...",
+  "→ Scoring security posture...",
+  "→ Generating mitigations...",
+];
 
 function ReviewGithubRepo() {
   const [repoUrl, setRepoUrl] = useState("");
@@ -93,6 +114,7 @@ function ReviewGithubRepo() {
   const [expandedIssue, setExpandedIssue] = useState<number | null>(null);
   const [filterSeverity, setFilterSeverity] = useState<string>("All");
   const [mounted, setMounted] = useState(false);
+  const [loadingLines, setLoadingLines] = useState<string[]>([]);
 
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL;
 
@@ -100,34 +122,57 @@ function ReviewGithubRepo() {
     setMounted(true);
   }, []);
 
-  const handleFormSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!repoUrl.trim()) return;
-
-    setLoading(true);
-    setError(null);
-    setReviewData(null);
-    setExpandedIssue(null);
-
-    try {
-      const response = await axios.post(`${apiBaseUrl}/review`, {
-        path: repoUrl,
-      });
-      setReviewData(response.data);
-    } catch (err: unknown) {
-      console.error(err);
-      const axiosErr = err as {
-        response?: { data?: { detail?: string; message?: string } };
-      };
-      setError(
-        axiosErr.response?.data?.detail ||
-          axiosErr.response?.data?.message ||
-          "Failed to connect to the backend reviewer. Make sure the server is running."
-      );
-    } finally {
-      setLoading(false);
+  // Animate terminal log lines during loading
+  useEffect(() => {
+    if (!loading) {
+      setLoadingLines([]);
+      return;
     }
-  };
+
+    setLoadingLines([LOADING_LINES[0]]);
+    const interval = setInterval(() => {
+      setLoadingLines((prev) => {
+        if (prev.length >= LOADING_LINES.length) {
+          return prev;
+        }
+        return [...prev, LOADING_LINES[prev.length]];
+      });
+    }, 800);
+
+    return () => clearInterval(interval);
+  }, [loading]);
+
+  const handleFormSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!repoUrl.trim()) return;
+
+      setLoading(true);
+      setError(null);
+      setReviewData(null);
+      setExpandedIssue(null);
+
+      try {
+        const response = await axios.post(`${apiBaseUrl}/review`, {
+          path: repoUrl,
+        });
+        setReviewData(response.data);
+      } catch (err: unknown) {
+        console.error(err);
+        const axiosErr = err as {
+          response?: { data?: { detail?: string; message?: string } };
+        };
+        setError(
+          axiosErr.response?.data?.detail ||
+            axiosErr.response?.data?.message ||
+            "Failed to connect to the backend reviewer. Make sure the server is running."
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [repoUrl, apiBaseUrl]
+  );
 
   const sortedIssues = reviewData
     ? [...reviewData.issues].sort((a, b) => {
@@ -163,521 +208,449 @@ function ReviewGithubRepo() {
     : ringC;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Header */}
+    <div className="min-h-screen flex flex-col font-mono">
+      {/* ═══ Header ═══ */}
       <header
-        className={`sticky top-0 z-50 border-b border-[var(--border)]/80 bg-[var(--bg)]/70 backdrop-blur-xl ${
+        className={`sticky top-0 z-50 border-b border-[var(--border)] bg-[var(--bg)]/90 backdrop-blur-md ${
           mounted ? "animate-fade-down" : "opacity-0"
         }`}
       >
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] shadow-lg shadow-[var(--accent-glow)]">
-              <svg
-                className="h-4 w-4 text-white"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2.5"
-                  d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                />
-              </svg>
-            </div>
-            <div className="leading-tight">
-              <p className="text-sm font-semibold tracking-tight text-[var(--text)]">
-                Code Reviewer
-              </p>
-              <p className="text-[11px] text-[var(--text-muted)]">
-                AI Security Analysis
-              </p>
-            </div>
+        <div className="mx-auto flex h-12 max-w-5xl items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <span className="text-[var(--terminal-green)] text-sm">⚡</span>
+            <span className="text-sm font-semibold tracking-wider text-[var(--text)] uppercase">
+              Repo Reviewer
+            </span>
           </div>
-          <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-mono text-[10px] text-[var(--text-muted)]">
-            v1.0
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--terminal-green)] opacity-60" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--terminal-green)]" />
+              </span>
+              online
+            </span>
+            <span className="rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] text-[var(--text-muted)] tracking-wider">
+              v1.0
+            </span>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
-        {/* Hero + Form */}
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 sm:py-16">
+        {/* ═══ Hero + Form ═══ */}
         <section
-          className={`mx-auto mb-12 max-w-2xl text-center ${
+          className={`mx-auto mb-14 max-w-2xl text-center ${
             mounted ? "animate-fade-up" : "opacity-0"
           }`}
         >
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs text-[var(--text-secondary)]">
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--accent)] opacity-60" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-            </span>
-            Static + LLM analysis
-          </div>
-
-          <h1 className="mb-3 text-3xl font-semibold tracking-tight text-[var(--text)] sm:text-4xl">
-            Review your repository
+          {/* Lightning + ASCII Title */}
+          <div className="mb-2 text-[var(--terminal-green)] text-lg">⚡</div>
+          <h1 className="ascii-title mb-4">
+            REPO
+            <br />
+            REVIEWER
           </h1>
-          <p className="mx-auto mb-8 max-w-md text-sm leading-relaxed text-[var(--text-secondary)]">
-            Paste a local path or git URL. We scan for security risks and
-            surface clear, actionable fixes.
+
+          <p className="ascii-subtitle mb-6">
+            A curated, AI-powered code security analyzer.
           </p>
 
-          <form onSubmit={handleFormSubmit} className="group relative">
-            <div
-              className={`absolute -inset-px rounded-2xl bg-gradient-to-r from-[var(--accent)]/40 via-[var(--accent)]/10 to-[var(--accent)]/40 opacity-0 transition-opacity duration-500 group-focus-within:opacity-100 ${
-                loading ? "opacity-100 animate-glow" : ""
-              }`}
-            />
-            <div className="relative flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow)] transition-colors sm:flex-row sm:items-center">
-              <div className="flex flex-1 items-center gap-2.5 px-3">
-                <svg
-                  className="h-4 w-4 shrink-0 text-[var(--text-muted)]"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
-                  />
-                </svg>
+          {/* Category Tags */}
+          <div className="category-tags mb-10">
+            <span className="text-[var(--text-secondary)]">security</span>
+            <span className="separator">·</span>
+            <span className="text-[var(--text-secondary)]">analysis</span>
+            <span className="separator">·</span>
+            <span className="text-[var(--text-secondary)]">ai</span>
+            <span className="separator">·</span>
+            <span className="text-[var(--text-secondary)]">review</span>
+          </div>
+
+          {/* Terminal Search Input */}
+          <form onSubmit={handleFormSubmit} className="group">
+            <fieldset className="terminal-fieldset">
+              <legend>Search</legend>
+              <div className="flex items-center gap-3 px-4 py-3">
+                <span className="prompt text-[var(--terminal-green)] text-base font-bold select-none">
+                  ›
+                </span>
                 <input
                   id="repo-url-input"
                   type="text"
-                  placeholder="path/to/repo or https://github.com/…"
+                  placeholder="Paste a repo path or GitHub URL…"
                   value={repoUrl}
                   onChange={(e) => setRepoUrl(e.target.value)}
-                  className="w-full bg-transparent py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:opacity-50"
+                  className="w-full bg-transparent text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:opacity-50 font-mono"
                   required
                   disabled={loading}
                 />
+                {loading && (
+                  <div className="h-4 w-4 shrink-0 animate-spin-slow rounded-full border-2 border-transparent border-t-[var(--accent)]" />
+                )}
               </div>
+            </fieldset>
+
+            {/* Submit button (only shows when there's input) */}
+            {repoUrl.trim() && !loading && (
               <button
                 id="submit-review-btn"
                 type="submit"
-                disabled={loading}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-medium text-white shadow-lg shadow-[var(--accent-glow)] transition-all duration-200 hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100"
+                className="mt-3 inline-flex items-center gap-2 rounded border border-[var(--accent-dim)] bg-[var(--accent)]/10 px-5 py-2 text-xs font-medium text-[var(--accent)] tracking-wider uppercase transition-all duration-200 hover:bg-[var(--accent)]/20 hover:shadow-lg hover:shadow-[var(--accent-glow)] active:scale-[0.98]"
               >
-                {loading ? (
-                  <>
-                    <svg
-                      className="h-4 w-4 animate-spin-slow"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                      />
-                      <path
-                        className="opacity-90"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                      />
-                    </svg>
-                    Analyzing
-                  </>
-                ) : (
-                  <>
-                    Analyze
-                    <svg
-                      className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M14 5l7 7m0 0l-7 7m7-7H3"
-                      />
-                    </svg>
-                  </>
-                )}
+                <span>↵</span> Analyze
               </button>
-            </div>
+            )}
           </form>
         </section>
 
-        {/* Loading */}
+        {/* ═══ Loading ═══ */}
         {loading && (
-          <div className="mx-auto max-w-md animate-scale-in">
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-10 text-center shadow-[var(--shadow)]">
-              <div className="relative mx-auto mb-6 h-14 w-14">
-                <div className="absolute inset-0 rounded-full border-2 border-[var(--border)]" />
-                <div className="absolute inset-0 animate-spin-slow rounded-full border-2 border-transparent border-t-[var(--accent)]" />
-                <div className="absolute inset-2 animate-float rounded-full bg-[var(--accent-soft)]" />
+          <div className="mx-auto max-w-2xl animate-scale-in">
+            <div className="terminal-pane">
+              <div className="terminal-pane-header">
+                <span className="dot bg-[#ff5555]" />
+                <span className="dot bg-[#f1fa8c]" />
+                <span className="dot bg-[#50fa7b]" />
+                <span className="ml-2 text-[var(--text-muted)]">
+                  analysis — running
+                </span>
               </div>
-              <h3 className="mb-1.5 text-base font-medium text-[var(--text)]">
-                Scanning repository
-              </h3>
-              <p className="mb-6 text-sm text-[var(--text-secondary)]">
-                Parsing files, scoring risks, and drafting mitigations…
-              </p>
-              <div className="h-1 overflow-hidden rounded-full bg-[var(--border)]">
-                <div className="h-full w-full shimmer rounded-full" />
+              <div className="terminal-pane-body space-y-1">
+                {loadingLines.filter(Boolean).map((line, i) => (
+                  <div
+                    key={i}
+                    className="animate-log-appear text-sm"
+                    style={{ animationDelay: `${i * 0.05}s` }}
+                  >
+                    {line.startsWith("$") ? (
+                      <span className="text-[var(--terminal-green)]">
+                        {line}
+                      </span>
+                    ) : (
+                      <span className="text-[var(--text-secondary)]">
+                        {line}
+                      </span>
+                    )}
+                  </div>
+                ))}
+                <div className="flex items-center gap-1 pt-1">
+                  <span className="text-[var(--terminal-green)]">›</span>
+                  <span className="h-4 w-2 bg-[var(--text-muted)] animate-cursor-blink" />
+                </div>
+              </div>
+              <div className="border-t border-[var(--border)] px-4 py-2">
+                <div className="h-0.5 overflow-hidden rounded-full bg-[var(--border)]">
+                  <div className="h-full w-full shimmer-terminal rounded-full" />
+                </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* Error */}
+        {/* ═══ Error ═══ */}
         {error && !loading && (
-          <div className="mx-auto max-w-md animate-scale-in">
-            <div className="flex gap-3 rounded-2xl border border-rose-500/20 bg-rose-500/5 p-5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/10 text-rose-400">
-                <svg
-                  className="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                  />
-                </svg>
+          <div className="mx-auto max-w-2xl animate-scale-in">
+            <div className="terminal-pane">
+              <div className="terminal-pane-header">
+                <span className="dot bg-[#ff5555]" />
+                <span className="dot bg-[#f1fa8c]" />
+                <span className="dot bg-[#50fa7b]" />
+                <span className="ml-2">error</span>
               </div>
-              <div>
-                <h3 className="text-sm font-medium text-rose-300">
-                  Analysis failed
-                </h3>
-                <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
+              <div className="terminal-pane-body">
+                <p className="text-[#ff5555] text-sm mb-1 font-semibold">
+                  ✗ Analysis failed
+                </p>
+                <p className="text-[var(--text-secondary)] text-sm leading-relaxed pl-4 border-l-2 border-[#ff5555]/30">
                   {error}
                 </p>
+                <p className="mt-3 text-[var(--text-muted)] text-xs">
+                  <span className="text-[var(--text-secondary)]">hint:</span>{" "}
+                  Check the server is running and try again.
+                </p>
               </div>
             </div>
           </div>
         )}
 
-        {/* Results */}
+        {/* ═══ Results ═══ */}
         {reviewData && !loading && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
-            {/* Sidebar: score + summary */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
+            {/* ── Sidebar: Score + Summary ── */}
             <aside className="space-y-4 lg:col-span-4">
-              {/* Score card */}
-              <div className="animate-fade-up rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow)]">
-                <p className="mb-5 text-center text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                  Security score
-                </p>
-                <div className="relative mx-auto mb-5 h-36 w-36">
-                  <svg
-                    className="h-full w-full -rotate-90"
-                    viewBox="0 0 120 120"
-                    style={
-                      {
-                        "--ring-circumference": ringC,
-                        "--ring-offset": ringOffset,
-                      } as React.CSSProperties
-                    }
-                  >
-                    <circle
-                      cx="60"
-                      cy="60"
-                      r={ringR}
-                      fill="none"
-                      stroke="var(--border)"
-                      strokeWidth="8"
-                    />
-                    <circle
-                      className="animate-draw-ring"
-                      cx="60"
-                      cy="60"
-                      r={ringR}
-                      fill="none"
-                      stroke={scoreMeta?.color}
-                      strokeWidth="8"
-                      strokeLinecap="round"
-                      strokeDasharray={ringC}
-                      strokeDashoffset={ringOffset}
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span
-                      className={`animate-count text-4xl font-semibold tabular-nums ${scoreMeta?.text}`}
-                    >
-                      {reviewData.score}
-                    </span>
-                    <span className="text-[11px] text-[var(--text-muted)]">
-                      / 10
-                    </span>
-                  </div>
+              {/* Score Pane */}
+              <div className="animate-fade-up terminal-pane">
+                <div className="terminal-pane-header">
+                  <span className="dot bg-[var(--terminal-green)]" />
+                  <span>security_score</span>
                 </div>
-                <div className="flex justify-center">
+                <div className="terminal-pane-body text-center">
+                  <div className="relative mx-auto mb-4 h-32 w-32">
+                    <svg
+                      className="h-full w-full -rotate-90"
+                      viewBox="0 0 120 120"
+                      style={
+                        {
+                          "--ring-circumference": ringC,
+                          "--ring-offset": ringOffset,
+                        } as React.CSSProperties
+                      }
+                    >
+                      <circle
+                        cx="60"
+                        cy="60"
+                        r={ringR}
+                        fill="none"
+                        stroke="var(--border)"
+                        strokeWidth="6"
+                      />
+                      <circle
+                        className="animate-draw-ring"
+                        cx="60"
+                        cy="60"
+                        r={ringR}
+                        fill="none"
+                        stroke={scoreMeta?.color}
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                        strokeDasharray={ringC}
+                        strokeDashoffset={ringOffset}
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span
+                        className={`animate-count text-3xl font-bold tabular-nums ${scoreMeta?.text}`}
+                      >
+                        {reviewData.score}
+                      </span>
+                      <span className="text-[10px] text-[var(--text-muted)] tracking-wider">
+                        / 10
+                      </span>
+                    </div>
+                  </div>
                   <span
-                    className={`rounded-full px-3 py-1 text-xs font-medium ${scoreMeta?.chip}`}
+                    className={`inline-block rounded px-3 py-1 text-[10px] tracking-widest ${scoreMeta?.chip}`}
                   >
                     {scoreMeta?.label}
                   </span>
                 </div>
               </div>
 
-              {/* Summary */}
-              <div className="animate-fade-up delay-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow)]">
-                <div className="mb-4 flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
-                    <svg
-                      className="h-3.5 w-3.5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                      />
-                    </svg>
-                  </div>
-                  <h2 className="text-sm font-medium text-[var(--text)]">
-                    Summary
-                  </h2>
+              {/* Summary Pane */}
+              <div className="animate-fade-up delay-2 terminal-pane">
+                <div className="terminal-pane-header">
+                  <span className="dot bg-[var(--accent)]" />
+                  <span>summary</span>
                 </div>
-                <ul className="space-y-3">
-                  {reviewData.summary
-                    .split("\n")
-                    .filter((line) => line.trim())
-                    .map((point, index) => {
-                      const cleanPoint = point
-                        .replace(/^[\s*\-•]+/g, "")
-                        .trim();
-                      return (
-                        <li
-                          key={index}
-                          className="flex gap-2.5 text-sm leading-relaxed text-[var(--text-secondary)]"
-                        >
-                          <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[var(--accent)]" />
-                          <span>{cleanPoint}</span>
-                        </li>
-                      );
-                    })}
-                </ul>
+                <div className="terminal-pane-body">
+                  <ul className="space-y-2.5">
+                    {reviewData.summary
+                      .split("\n")
+                      .filter((line) => line.trim())
+                      .map((point, index) => {
+                        const cleanPoint = point
+                          .replace(/^[\s*\-•]+/g, "")
+                          .trim();
+                        return (
+                          <li
+                            key={index}
+                            className="flex gap-2 text-xs leading-relaxed text-[var(--text-secondary)]"
+                          >
+                            <span className="text-[var(--accent)] shrink-0 select-none">
+                              ▸
+                            </span>
+                            <span>{cleanPoint}</span>
+                          </li>
+                        );
+                      })}
+                  </ul>
+                </div>
               </div>
 
-              {/* Quick stats */}
+              {/* Quick Stats */}
               <div className="animate-fade-up delay-3 grid grid-cols-2 gap-3">
                 {(
                   [
-                    ["Critical", counts.critical, "text-rose-400"],
-                    ["High", counts.high, "text-orange-400"],
-                    ["Medium", counts.medium, "text-amber-400"],
-                    ["Low", counts.low, "text-sky-400"],
+                    ["CRIT", counts.critical, "text-[#ff5555]", "bg-[#ff5555]"],
+                    ["HIGH", counts.high, "text-[#ffb86c]", "bg-[#ffb86c]"],
+                    ["MED", counts.medium, "text-[#f1fa8c]", "bg-[#f1fa8c]"],
+                    ["LOW", counts.low, "text-[#8be9fd]", "bg-[#8be9fd]"],
                   ] as const
-                ).map(([label, count, color], i) => (
+                ).map(([label, count, color, dotColor]) => (
                   <div
                     key={label}
-                    className={`rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 delay-${i + 4}`}
+                    className="terminal-pane"
                   >
-                    <p className="text-[11px] text-[var(--text-muted)]">
-                      {label}
-                    </p>
-                    <p className={`mt-0.5 text-xl font-semibold tabular-nums ${color}`}>
-                      {count}
-                    </p>
+                    <div className="px-3.5 py-3">
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${dotColor}`}
+                        />
+                        <p className="text-[10px] text-[var(--text-muted)] tracking-wider">
+                          {label}
+                        </p>
+                      </div>
+                      <p
+                        className={`text-xl font-bold tabular-nums ${color}`}
+                      >
+                        {count}
+                      </p>
+                    </div>
                   </div>
                 ))}
               </div>
             </aside>
 
-            {/* Issues list */}
+            {/* ── Issues List ── */}
             <section className="lg:col-span-8">
-              <div className="animate-fade-up delay-1 mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h2 className="text-lg font-medium tracking-tight text-[var(--text)]">
-                    Findings
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    {filteredIssues.length} of {sortedIssues.length} shown
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1">
-                  {["All", "Critical", "High", "Medium", "Low"].map((tab) => {
-                    const isActive = filterSeverity === tab;
-                    const tabLower = tab.toLowerCase();
-                    const count =
-                      tabLower === "all" ? counts.all : counts[tabLower] || 0;
-                    return (
-                      <button
-                        key={tab}
-                        id={`filter-tab-${tab.toLowerCase()}`}
-                        type="button"
-                        onClick={() => {
-                          setFilterSeverity(tab);
-                          setExpandedIssue(null);
-                        }}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all duration-200 ${
-                          isActive
-                            ? "bg-[var(--surface-hover)] text-[var(--text)] shadow-sm ring-1 ring-[var(--border)]"
-                            : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
-                        }`}
-                      >
-                        {tab}
-                        {count > 0 && (
-                          <span
-                            className={`rounded-md px-1.5 py-px text-[10px] tabular-nums ${
+              <div className="animate-fade-up delay-1 mb-4">
+                <div className="terminal-pane">
+                  <div className="terminal-pane-header justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="dot bg-[#ff5555]" />
+                      <span className="dot bg-[#f1fa8c]" />
+                      <span className="dot bg-[#50fa7b]" />
+                      <span className="ml-1">
+                        findings ({filteredIssues.length}/{sortedIssues.length})
+                      </span>
+                    </div>
+                  </div>
+                  {/* Filter tabs */}
+                  <div className="flex flex-wrap gap-0 border-b border-[var(--border)] bg-[var(--bg-elevated)]">
+                    {["All", "Critical", "High", "Medium", "Low"].map(
+                      (tab) => {
+                        const isActive = filterSeverity === tab;
+                        const tabLower = tab.toLowerCase();
+                        const count =
+                          tabLower === "all"
+                            ? counts.all
+                            : counts[tabLower] || 0;
+                        return (
+                          <button
+                            key={tab}
+                            id={`filter-tab-${tab.toLowerCase()}`}
+                            type="button"
+                            onClick={() => {
+                              setFilterSeverity(tab);
+                              setExpandedIssue(null);
+                            }}
+                            className={`relative inline-flex items-center gap-1.5 px-4 py-2.5 text-[11px] tracking-wider uppercase transition-all duration-200 ${
                               isActive
-                                ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-                                : "bg-[var(--surface)] text-[var(--text-muted)]"
+                                ? "text-[var(--text)] bg-[var(--surface)]"
+                                : "text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--surface)]/50"
                             }`}
                           >
-                            {count}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {filteredIssues.length === 0 ? (
-                <div className="animate-scale-in flex flex-col items-center rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)]/50 px-6 py-16 text-center">
-                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-400">
-                    <svg
-                      className="h-6 w-6"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                      />
-                    </svg>
+                            {isActive && (
+                              <span className="absolute bottom-0 left-0 right-0 h-px bg-[var(--accent)]" />
+                            )}
+                            {tab}
+                            {count > 0 && (
+                              <span
+                                className={`rounded px-1 py-px text-[9px] tabular-nums ${
+                                  isActive
+                                    ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                                    : "bg-[var(--bg)] text-[var(--text-muted)]"
+                                }`}
+                              >
+                                {count}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      }
+                    )}
                   </div>
-                  <h3 className="text-sm font-medium text-[var(--text)]">
-                    No issues in this filter
-                  </h3>
-                  <p className="mt-1 max-w-xs text-xs text-[var(--text-muted)]">
-                    Nothing matched severity &ldquo;{filterSeverity}&rdquo;.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {filteredIssues.map((issue, index) => {
-                    const isExpanded = expandedIssue === index;
-                    const sev = getSeverity(issue.severity);
-                    const delayClass =
-                      index < 8 ? `delay-${index + 1}` : "";
 
-                    return (
-                      <article
-                        key={`${issue.title}-${index}`}
-                        id={`issue-card-${index}`}
-                        className={`animate-fade-up group overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] transition-all duration-300 hover:border-[var(--border)] hover:bg-[var(--surface-hover)] ${delayClass}`}
-                      >
-                        <div className="flex">
-                          <div
-                            className={`w-1 shrink-0 self-stretch ${sev.bar} transition-all duration-300 ${
-                              isExpanded ? "opacity-100" : "opacity-70"
-                            }`}
-                          />
-                          <div className="min-w-0 flex-1">
+                  {/* Issues */}
+                  <div>
+                    {filteredIssues.length === 0 ? (
+                      <div className="animate-scale-in flex flex-col items-center px-6 py-14 text-center">
+                        <span className="text-[var(--terminal-green)] text-2xl mb-3">
+                          ✓
+                        </span>
+                        <h3 className="text-sm text-[var(--text)]">
+                          No issues found
+                        </h3>
+                        <p className="mt-1 text-xs text-[var(--text-muted)]">
+                          No matches for filter &ldquo;{filterSeverity}&rdquo;.
+                        </p>
+                      </div>
+                    ) : (
+                      filteredIssues.map((issue, index) => {
+                        const isExpanded = expandedIssue === index;
+                        const sev = getSeverity(issue.severity);
+                        const delayClass =
+                          index < 8 ? `delay-${index + 1}` : "";
+
+                        return (
+                          <article
+                            key={`${issue.title}-${index}`}
+                            id={`issue-card-${index}`}
+                            className={`animate-fade-up group border-b border-[var(--border)] last:border-b-0 transition-colors duration-200 hover:bg-[var(--surface-hover)] ${delayClass}`}
+                          >
                             <button
                               id={`issue-header-btn-${index}`}
                               type="button"
                               onClick={() =>
                                 setExpandedIssue(isExpanded ? null : index)
                               }
-                              className="flex w-full items-start gap-3 p-4 text-left sm:p-5"
+                              className="flex w-full items-start gap-3 p-4 text-left"
                             >
-                              <div className="min-w-0 flex-1 space-y-2">
+                              {/* Severity bar */}
+                              <div
+                                className={`mt-1 h-full w-0.5 self-stretch shrink-0 rounded-full ${sev.bar} transition-opacity ${
+                                  isExpanded ? "opacity-100" : "opacity-50"
+                                }`}
+                              />
+                              <div className="min-w-0 flex-1 space-y-1.5">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span
-                                    className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${sev.badge}`}
+                                    className={`rounded px-1.5 py-0.5 text-[9px] font-bold tracking-widest ${sev.badge}`}
                                   >
                                     {issue.severity}
                                   </span>
                                   {issue.file && (
-                                    <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
-                                      <svg
-                                        className="h-3 w-3 shrink-0"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                      >
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          strokeWidth="2"
-                                          d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                                        />
-                                      </svg>
+                                    <span className="inline-flex max-w-full items-center gap-1 truncate rounded border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+                                      <span className="text-[var(--accent)] shrink-0">
+                                        ~
+                                      </span>
                                       {issue.file}
                                     </span>
                                   )}
                                 </div>
-                                <h3 className="text-sm font-medium leading-snug text-[var(--text)] sm:text-[15px]">
+                                <h3 className="text-[13px] font-medium leading-snug text-[var(--text)]">
                                   {issue.title}
                                 </h3>
                               </div>
                               <div
-                                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] transition-transform duration-300 ${
+                                className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[var(--border)] text-[var(--text-muted)] text-xs transition-transform duration-300 ${
                                   isExpanded ? "rotate-180" : ""
                                 }`}
                               >
-                                <svg
-                                  className="h-4 w-4"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth="2"
-                                    d="M19 9l-7 7-7-7"
-                                  />
-                                </svg>
+                                ▾
                               </div>
                             </button>
 
                             {isExpanded && (
-                              <div className="animate-accordion border-t border-[var(--border)] bg-[var(--bg-elevated)]/60 px-4 py-4 sm:px-5">
-                                <div className="space-y-4">
+                              <div className="animate-accordion border-t border-[var(--border)] bg-[var(--bg-elevated)]/80 px-4 py-4">
+                                <div className="space-y-4 pl-3">
                                   <div>
-                                    <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                                      Description
+                                    <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.15em] text-[var(--text-muted)]">
+                                      // description
                                     </p>
-                                    <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                                    <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                                       {issue.description}
                                     </p>
                                   </div>
 
                                   {issue.suggestion && (
-                                    <div className="rounded-xl border border-[var(--accent)]/15 bg-[var(--accent-soft)] p-4">
-                                      <p className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-                                        <svg
-                                          className="h-3.5 w-3.5"
-                                          fill="none"
-                                          stroke="currentColor"
-                                          viewBox="0 0 24 24"
-                                        >
-                                          <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2"
-                                            d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-                                          />
-                                        </svg>
-                                        Suggestion
+                                    <div className="rounded border border-[var(--accent)]/15 bg-[var(--accent-soft)] p-3">
+                                      <p className="mb-2 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.15em] text-[var(--accent)]">
+                                        <span>💡</span>
+                                        suggestion
                                       </p>
-                                      <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 font-mono text-xs leading-relaxed text-[var(--text-secondary)]">
+                                      <pre className="overflow-x-auto whitespace-pre-wrap rounded border border-[var(--border)] bg-[var(--bg)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                                         {issue.suggestion}
                                       </pre>
                                     </div>
@@ -685,90 +658,84 @@ function ReviewGithubRepo() {
                                 </div>
                               </div>
                             )}
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
+                          </article>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
-              )}
+              </div>
             </section>
           </div>
         )}
 
-        {/* Empty state hint when idle */}
+        {/* ═══ Empty State (idle) ═══ */}
         {!reviewData && !loading && !error && (
           <div
-            className={`mx-auto mt-4 grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3 ${
+            className={`mx-auto mt-2 max-w-2xl ${
               mounted ? "animate-fade-up delay-3" : "opacity-0"
             }`}
           >
-            {[
-              {
-                title: "Paste a path",
-                desc: "Local folder or git remote URL",
-                icon: (
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="1.75"
-                    d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
-                  />
-                ),
-              },
-              {
-                title: "Run analysis",
-                desc: "Static checks + LLM review",
-                icon: (
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="1.75"
-                    d="M13 10V3L4 14h7v7l9-11h-7z"
-                  />
-                ),
-              },
-              {
-                title: "Fix issues",
-                desc: "Prioritized findings & fixes",
-                icon: (
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="1.75"
-                    d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                  />
-                ),
-              },
-            ].map((item) => (
-              <div
-                key={item.title}
-                className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]/60 p-4 text-left transition-colors duration-300 hover:bg-[var(--surface)]"
-              >
-                <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
-                  <svg
-                    className="h-4 w-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    {item.icon}
-                  </svg>
-                </div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {item.title}
-                </p>
-                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  {item.desc}
-                </p>
+            <div className="terminal-pane">
+              <div className="terminal-pane-header">
+                <span className="dot bg-[var(--text-muted)]" />
+                <span>getting_started</span>
               </div>
-            ))}
+              <div className="terminal-pane-body space-y-3">
+                {[
+                  {
+                    cmd: "1.",
+                    label: "Paste a path",
+                    desc: "Local folder or git remote URL",
+                  },
+                  {
+                    cmd: "2.",
+                    label: "Run analysis",
+                    desc: "Static checks + LLM-powered review",
+                  },
+                  {
+                    cmd: "3.",
+                    label: "Fix issues",
+                    desc: "Prioritized findings with actionable fixes",
+                  },
+                ].map((item) => (
+                  <div key={item.cmd} className="flex gap-3 text-sm">
+                    <span className="text-[var(--accent)] shrink-0 w-5 text-right">
+                      {item.cmd}
+                    </span>
+                    <div>
+                      <span className="text-[var(--text)]">
+                        {item.label}
+                      </span>
+                      <span className="text-[var(--text-muted)] ml-2">
+                        — {item.desc}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </main>
 
-      <footer className="border-t border-[var(--border)]/60 py-5 text-center text-[11px] text-[var(--text-muted)]">
-        AI Code Reviewer · Automated security analysis
+      {/* ═══ Footer ═══ */}
+      <footer
+        className={`border-t border-[var(--border)]/60 py-4 ${
+          mounted ? "animate-fade-up delay-5" : "opacity-0"
+        }`}
+      >
+        <div className="kbd-hints">
+          <span>
+            <kbd className="text-[var(--text-secondary)]">↵</kbd> analyze
+          </span>
+          <span className="sep">·</span>
+          <span>type to search across every source</span>
+          <span className="sep">·</span>
+          <span>
+            <kbd className="text-[var(--accent)]">AI</kbd> powered
+          </span>
+        </div>
       </footer>
     </div>
   );
