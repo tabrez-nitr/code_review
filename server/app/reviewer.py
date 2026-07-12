@@ -1,4 +1,4 @@
-from app.agent import agent , sub_agent
+from app.agent import list_files_agent,read_files_agent,sub_agent
 from app.analyzers.project_analyzer import ProjectAnalyzer
 from app.services.github_service import GitHubService
 import json
@@ -22,23 +22,36 @@ class Reviewer:
         project_info = analyzer.analyze()
 
 
-        response = agent.invoke(
+        response = list_files_agent.invoke(
             {
                 "messages": [
                     {
                         "role": "user",
                         "content": f"""
-                        Review this project.
                         Project Metadata : 
                         {project_info}
-                        Review the project using this information.
-                        Use the available tools for additional information.
                         """
                     }
                 ]
             }
         )
         review = response["messages"][-1].text()
+
+        read_files_agent_response = read_files_agent.invoke(
+            {
+                "messages" :[
+                    {
+                        "role" : "user",
+                        "content" : f"""
+                        Review the files listed below : 
+                        {review}
+                        """
+                    }
+                ]
+            }
+        )
+
+        review = read_files_agent_response["messages"][-1].text()
 
         sub_agent_response = sub_agent.invoke(
             {

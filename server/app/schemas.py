@@ -64,6 +64,12 @@ class CodeReview(BaseModel):
     score : int = Field(description = "a score out of 10 ")
     issues : list[ReviewIssue]
 
+
+
+# validates user sending path 
+class ClientRequestRepo(BaseModel):
+    path : str
+
     
 
 

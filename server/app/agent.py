@@ -40,11 +40,37 @@ sub_agent = create_agent(
     
 )
 
-agent = create_agent(
+list_files_agent = create_agent(
     model = model,
     tools=[
-        read_multiple_files,
         list_files
     ],
     system_prompt = SYSTEM_PROMPT,
 )
+
+
+read_files_agent_prompt = """ 
+ You Are A senior Devloper 
+
+ Your Job is to review the given files 
+
+ You can call the tool to read multiple files at once 
+
+  Output like this 
+summary  
+ give a score out of 10 
+ list all the issues with fields 
+    - title of the issue 
+   - description of the issue 
+   - The severity of the issue (Low , Medium , High , Critical) 
+    - The file where the issue is located
+    - A suggestion on how to fix the issue
+"""
+read_files_agent = create_agent(
+    model = model,
+    tools = [
+        read_multiple_files
+    ]
+)
+
+
