@@ -43,11 +43,10 @@ def review_endpoint(request : ClientRequestRepo):
   review = Reviewer()
   response = review.review_project(request.path)
 
-print("\n")
-print("="*80)
-print("="*80)
-print("done")
-print("--"*80)
-
-# print(response["messages"][-1])
-return response
+  print("\n")
+  print("="*80)
+  print("="*80)
+  print("done")
+  print("--"*80)
+  
+  return response
