@@ -9,6 +9,7 @@ load_dotenv()
 
 
 client_url = os.getenv("CLIENT_URL")
+print(f"CLIENT_URL : {client_url}")
 
 app = FastAPI()
 
