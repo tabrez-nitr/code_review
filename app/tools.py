@@ -8,6 +8,8 @@ import json
 def list_files(directory : str) -> list[FileInfo]:
     """
     Recursively list all files inside a directory 
+
+    Send Full Directory Path, Not the relative path of a file
     """
     directory_path = Path(directory)
 
